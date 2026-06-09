@@ -9,7 +9,7 @@
 ![IoT](https://img.shields.io/badge/IoT-Smart%20City-orange)
 
 ## 🌐 Live Demo
-👉 **[https://smart-waste-management.onrender.com](https://smart-waste-management.onrender.com)**
+👉 **https://smart-waste-management-bin-level.onrender.com**
 
 ---
 

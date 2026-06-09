@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Smart Waste Monitor</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:     #0d1117;
+      --card:   #161b22;
+      --border: rgba(48,54,61,0.9);
+      --text:   #e6edf3;
+      --muted:  #8b949e;
+      --green:  #3fb950;
+      --yellow: #d29922;
+      --red:    #f85149;
+      --blue:   #58a6ff;
+      --purple: #bc8cff;
+      --orange: #f0883e;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+    }
+
+    header h1 { font-size: 1.15rem; }
+
+    .live-dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      background: var(--green);
+      border-radius: 50%;
+      margin-right: 6px;
+      animation: blink 1.5s infinite;
+    }
+
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    main { max-width: 1400px; margin: 0 auto; padding: 20px; }
+
+    /* ── Hero Summary ─────────────────────────── */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .hero-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      border-radius: 12px 12px 0 0;
+    }
+
+    .hero-card.blue::before   { background: var(--blue);   }
+    .hero-card.green::before  { background: var(--green);  }
+    .hero-card.red::before    { background: var(--red);    }
+    .hero-card.yellow::before { background: var(--yellow); }
+    .hero-card.purple::before { background: var(--purple); }
+
+    .hero-icon  { font-size: 1.6rem; margin-bottom: 8px; }
+    .hero-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+    .hero-value { font-size: 2rem; font-weight: 800; }
+
+    /* ── Main Grid ────────────────────────────── */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 420px;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+
+    /* ── Bin Cards ────────────────────────────── */
+    .bin-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .bin-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      transition: border-color 0.3s;
+    }
+
+    .bin-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 12px;
+    }
+
+    .bin-name     { font-size: 14px; font-weight: 700; }
+    .bin-location { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .bin-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 100px;
+    }
+
+    /* ── Fill Bar ─────────────────────────────── */
+    .fill-bar-bg {
+      background: rgba(255,255,255,0.06);
+      border-radius: 100px;
+      height: 10px;
+      margin: 10px 0 8px;
+      overflow: hidden;
+    }
+
+    .fill-bar {
+      height: 100%;
+      border-radius: 100px;
+      transition: width 0.5s ease, background 0.5s;
+    }
+
+    .bin-stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .bin-pct { font-size: 1.4rem; font-weight: 800; }
+
+    /* ── Map ──────────────────────────────────── */
+    #map {
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      height: 400px;
+    }
+
+    /* ── Bottom Charts + Alerts ───────────────── */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 320px;
+      gap: 16px;
+    }
+
+    @media (max-width: 1100px) { .bottom-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 700px)  { .bottom-grid { grid-template-columns: 1fr; } }
+
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+
+    /* ── Alerts ───────────────────────────────── */
+    .alerts-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .alert-item {
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      border-left: 3px solid;
+      margin-bottom: 7px;
+    }
+
+    .alert-critical { background: rgba(126,0,35,0.15);  border-color: #7e0023; color: #ff6b8a; }
+    .alert-full     { background: rgba(248,81,73,0.1);  border-color: var(--red);    color: var(--red);    }
+    .alert-warning  { background: rgba(210,153,34,0.1); border-color: var(--yellow); color: var(--yellow); }
+    .alert-ok       { background: rgba(63,185,80,0.1);  border-color: var(--green);  color: var(--green);  }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1><span class="live-dot"></span>Smart Waste Management & Bin Level Detection System</h1>
+  <span style="font-size:12px;color:var(--muted)" id="last-updated">Connecting...</span>
+</header>
+
+<main>
+
+  <!-- ── Summary Cards ──────────────────────────── -->
+  <div class="hero-grid">
+    <div class="hero-card blue">
+      <div class="hero-icon">🗑️</div>
+      <div class="hero-label">Total Bins</div>
+      <div class="hero-value" id="val-total" style="color:var(--blue)">6</div>
+    </div>
+    <div class="hero-card red">
+      <div class="hero-icon">🚨</div>
+      <div class="hero-label">Full / Critical</div>
+      <div class="hero-value" id="val-full" style="color:var(--red)">--</div>
+    </div>
+    <div class="hero-card yellow">
+      <div class="hero-icon">⚠️</div>
+      <div class="hero-label">Warning</div>
+      <div class="hero-value" id="val-warn" style="color:var(--yellow)">--</div>
+    </div>
+    <div class="hero-card green">
+      <div class="hero-icon">✅</div>
+      <div class="hero-label">Empty / OK</div>
+      <div class="hero-value" id="val-empty" style="color:var(--green)">--</div>
+    </div>
+    <div class="hero-card purple">
+      <div class="hero-icon">📊</div>
+      <div class="hero-label">Avg Fill Level</div>
+      <div class="hero-value" id="val-avg" style="color:var(--purple)">--</div>
+      <div style="font-size:11px;color:var(--muted)">%</div>
+    </div>
+  </div>
+
+  <!-- ── Bin Cards + Map ────────────────────────── -->
+  <div class="main-grid">
+
+    <!-- Bin Cards -->
+    <div class="bin-grid" id="bin-grid">
+      <!-- Populated by JS -->
+    </div>
+
+    <!-- Map -->
+    <div id="map"></div>
+
+  </div>
+
+  <!-- ── Charts + Alerts ───────────────────────── -->
+  <div class="bottom-grid">
+
+    <div class="chart-card">
+      <div class="section-title">Fill Level Trend — All Bins (%)</div>
+      <canvas id="trendChart" height="200"></canvas>
+    </div>
+
+    <div class="chart-card">
+      <div class="section-title">Current Fill Level Per Bin (%)</div>
+      <canvas id="barChart" height="200"></canvas>
+    </div>
+
+    <div class="alerts-panel">
+      <div class="section-title">Collection Alerts</div>
+      <div id="alerts-container">
+        <div class="alert-item alert-ok">Waiting for data...</div>
+      </div>
+    </div>
+
+  </div>
+
+</main>
+
+<script>
+// ── Map Setup ─────────────────────────────────────────────────
+const map = L.map('map').setView([18.5204, 73.8567], 15);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap'
+}).addTo(map);
+
+// Map markers store
+const mapMarkers = {};
+
+function getBinEmoji(status) {
+  return {
+    'EMPTY':     '🟢',
+    'MODERATE':  '🟡',
+    'HALF FULL': '🟠',
+    'FULL':      '🔴',
+    'CRITICAL':  '⛔'
+  }[status] || '⚪';
+}
+
+function updateMapMarker(bin) {
+  const icon = L.divIcon({
+    html: `<div style="text-align:center;font-size:22px;transform:translate(-50%,-50%)">
+             ${getBinEmoji(bin.status)}
+           </div>`,
+    className: '',
+    iconSize: [30, 30]
+  });
+
+  if (mapMarkers[bin.id]) {
+    mapMarkers[bin.id].setLatLng([bin.lat, bin.lon]);
+    mapMarkers[bin.id].setIcon(icon);
+    mapMarkers[bin.id].getPopup().setContent(
+      `<b>${bin.name}</b><br>${bin.location}<br>Fill: ${bin.fill_pct}%<br>Status: ${bin.status}`
+    );
+  } else {
+    mapMarkers[bin.id] = L.marker([bin.lat, bin.lon], { icon })
+      .addTo(map)
+      .bindPopup(`<b>${bin.name}</b><br>${bin.location}<br>Fill: ${bin.fill_pct}%<br>Status: ${bin.status}`);
+  }
+}
+
+// ── Charts ────────────────────────────────────────────────────
+const baseOpts = {
+  responsive: true,
+  animation: { duration: 300 },
+  plugins: { legend: { labels: { color: '#8b949e', font: { size: 10 }, boxWidth: 10 } } },
+  scales: {
+    x: { ticks: { color: '#8b949e', font: { size: 9 }, maxTicksLimit: 6 }, grid: { color: 'rgba(255,255,255,0.04)' } },
+    y: { min: 0, max: 100, ticks: { color: '#8b949e', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' } }
+  }
+};
+
+const BIN_COLORS = ['#58a6ff','#3fb950','#f0883e','#bc8cff','#d29922','#f85149'];
+const BIN_NAMES  = ['Main Gate','Canteen','Library','Sports','Parking','Admin'];
+
+const trendChart = new Chart(document.getElementById('trendChart'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: BIN_NAMES.map((name, i) => ({
+      label: name,
+      data: [],
+      borderColor: BIN_COLORS[i],
+      backgroundColor: 'transparent',
+      tension: 0.4,
+      pointRadius: 0,
+    }))
+  },
+  options: baseOpts
+});
+
+const barChart = new Chart(document.getElementById('barChart'), {
+  type: 'bar',
+  data: {
+    labels: BIN_NAMES,
+    datasets: [{
+      label: 'Fill %',
+      data: [0,0,0,0,0,0],
+      backgroundColor: BIN_COLORS,
+      borderRadius: 6,
+    }]
+  },
+  options: { ...baseOpts, plugins: { legend: { display: false } } }
+});
+
+// ── Bin card color helper ─────────────────────────────────────
+function statusStyle(status) {
+  const map = {
+    'EMPTY':     { bg: 'rgba(63,185,80,0.15)',   color: '#3fb950', border: 'rgba(63,185,80,0.4)'   },
+    'MODERATE':  { bg: 'rgba(240,136,62,0.1)',   color: '#f0883e', border: 'rgba(240,136,62,0.3)'  },
+    'HALF FULL': { bg: 'rgba(210,153,34,0.12)',  color: '#d29922', border: 'rgba(210,153,34,0.4)'  },
+    'FULL':      { bg: 'rgba(248,81,73,0.1)',    color: '#f85149', border: 'rgba(248,81,73,0.4)'   },
+    'CRITICAL':  { bg: 'rgba(126,0,35,0.15)',    color: '#ff6b8a', border: 'rgba(126,0,35,0.5)'    },
+  };
+  return map[status] || map['EMPTY'];
+}
+
+function renderBins(bins) {
+  const grid = document.getElementById('bin-grid');
+  grid.innerHTML = bins.map(b => {
+    const s = statusStyle(b.status);
+    return `
+      <div class="bin-card" style="border-color:${s.border}; background:${s.bg}">
+        <div class="bin-header">
+          <div>
+            <div class="bin-name">${b.name}</div>
+            <div class="bin-location">📍 ${b.location}</div>
+          </div>
+          <div class="bin-badge" style="background:${s.bg}; color:${s.color}; border:1px solid ${s.border}">
+            ${b.status}
+          </div>
+        </div>
+        <div class="bin-pct" style="color:${s.color}">${b.fill_pct}%</div>
+        <div class="fill-bar-bg">
+          <div class="fill-bar" style="width:${b.fill_pct}%; background:${s.color}"></div>
+        </div>
+        <div class="bin-stats">
+          <span>📏 Distance: ${b.distance_cm} cm</span>
+          <span>🗑️ Depth: ${b.depth_cm} cm</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ── Alert class helper ────────────────────────────────────────
+function alertCls(msg) {
+  const m = msg.toUpperCase();
+  if (m.includes('CRITICAL') || m.includes('OVERFLOW')) return 'alert-critical';
+  if (m.includes('FULL'))    return 'alert-full';
+  if (m.includes('WARNING')) return 'alert-warning';
+  return 'alert-ok';
+}
+
+// ── Poll API every 3 seconds ──────────────────────────────────
+async function fetchLatest() {
+  try {
+    const res  = await fetch('/api/latest');
+    const json = await res.json();
+    const { bins, alerts, summary } = json;
+
+    if (!bins || bins.length === 0) return;
+
+    // Hero stats
+    document.getElementById('val-full').textContent  = summary.full;
+    document.getElementById('val-warn').textContent  = summary.warning;
+    document.getElementById('val-empty').textContent = summary.empty;
+    document.getElementById('val-avg').textContent   = summary.avg_fill;
+    document.getElementById('last-updated').textContent = bins[0].timestamp;
+
+    // Bin cards
+    renderBins(bins);
+
+    // Map markers
+    bins.forEach(b => updateMapMarker(b));
+
+    // Bar chart
+    barChart.data.datasets[0].data = bins.map(b => b.fill_pct);
+    barChart.data.datasets[0].backgroundColor = bins.map(b => b.status_color);
+    barChart.update();
+
+    // Trend chart
+    const t = bins[0].timestamp.split(' ')[1].substring(0, 5);
+    trendChart.data.labels.push(t);
+    bins.forEach((b, i) => trendChart.data.datasets[i].data.push(b.fill_pct));
+    if (trendChart.data.labels.length > 20) {
+      trendChart.data.labels.shift();
+      trendChart.data.datasets.forEach(d => d.data.shift());
+    }
+    trendChart.update();
+
+    // Alerts
+    const alertsDiv = document.getElementById('alerts-container');
+    if (!alerts || alerts.length === 0) {
+      alertsDiv.innerHTML = '<div class="alert-item alert-ok">All bins within normal levels — no collection needed</div>';
+    } else {
+      alertsDiv.innerHTML = alerts.map(a =>
+        `<div class="alert-item ${alertCls(a)}">${a}</div>`
+      ).join('');
+    }
+
+  } catch(e) { console.error(e); }
+}
+
+fetchLatest();
+setInterval(fetchLatest, 3000);
+</script>
+</body>
+</html>
